@@ -7,6 +7,17 @@
   let timer;
   let backoff = 30000;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function storageError(error) {
+   const seen=new Set();
+   for(let cause=error;cause&&!seen.has(cause);cause=cause.cause){
+    seen.add(cause);
+    if(cause.name==='QuotaExceededError'||['LOCAL_REVISION_CONFLICT','LOCAL_STORAGE_UNAVAILABLE','LOCAL_STORAGE_NOT_READY'].includes(cause.code))return true;
+   }
+   return false;
+  }
+  function stopForStorage(error) {
+   stop();notify('本机存储未能完成保存，已停止自动重试；本机数据和上传待核实记录已保留。请处理存储问题后重新预览核实：'+(error.message||String(error)));
+  }
   function transient(error) {return !error.cancelled&&(error.transient||error instanceof TypeError||error.status>=500||/超时|未确认|network|fetch/i.test(error.message||''));}
   function stop() { clearTimeout(timer); job = null; backoff = 30000; }
   function queue() {
@@ -35,6 +46,7 @@
     const result = await originalConfirm(active.plan, active.choices);
     stop(); recovered(result); return result;
    } catch (error) {
+    if(storageError(error)){stopForStorage(error);throw error;}
     const sha = await pendingSha().catch(() => null);
     if (sha || transient(error)&&await hasPendingWork(active.plan)) {
      active.uploadSha = sha;
@@ -54,6 +66,7 @@
     const result = await originalConfirm(plan, choices);
     stop(); return result;
    } catch (error) {
+    if(storageError(error)){stopForStorage(error);throw error;}
     const sha = await pendingSha().catch(() => null);
     if (!sha && !(transient(error)&&await hasPendingWork(plan))) { stop(); throw error; }
     job.uploadSha = sha;

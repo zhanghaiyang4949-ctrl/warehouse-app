@@ -10,10 +10,11 @@ function device() {
  let server = { sha: 'initial', db: clone(local) };
  let mode = 'normal';
  let writes = 0;
+ let commitError=null,reads=0;
  const options = {
   key: () => 'repo', loadMeta: async () => clone(meta), saveMeta: async (key, value) => { meta = clone(value); },
-  hash, blobHash: hash, db: () => local, snapshot: async () => {}, remote: async () => clone(server),
-  pack: db => JSON.stringify({ db }), commit: async (db, baseline) => { local = clone(db); meta = clone(baseline); },
+  hash, blobHash: hash, db: () => local, snapshot: async () => {}, remote: async () => {reads++;return clone(server);},
+  pack: db => JSON.stringify({ db }), commit: async (db, baseline) => { if(commitError)throw commitError;local = clone(db); meta = clone(baseline); },
   exportedHash: () => '',
   put: async (sha, payload) => {
    writes++;
@@ -23,7 +24,7 @@ function device() {
    return { sha: server.sha };
   }
  };
- return { guard: createGuard(options), local: () => local, meta: () => meta, writes: () => writes, mode: value => { mode = value; }, changeRemote: () => { server.sha = 'other'; server.db.items[0].pallet = 'B'; } };
+ return { guard: createGuard(options), local: () => local, meta: () => meta, writes: () => writes, reads:()=>reads, failCommit:error=>{commitError=error;}, mode: value => { mode = value; }, changeRemote: () => { server.sha = 'other'; server.db.items[0].pallet = 'B'; } };
 }
 test('请求未到服务器，恢复检查解锁且本机修改可重新上传', async () => {
  const d = device(); await d.guard.inspect(); await d.guard.run(() => { d.local().items.push({ id: 2, express: '22222222' }); });
@@ -54,4 +55,25 @@ test('自动核实已接收请求，不重复发送', async () => {
  const d = device(); await d.guard.inspect(); d.mode('after');
  const recovery = createRecovery({guard:d.guard, key:()=> 'repo', delayMs:0, schedule:false});
  await recovery.confirm(await d.guard.prepare()); assert.equal(d.writes(),1); assert.equal(recovery.hasPending(),false);
+});
+
+function storageFailure(cause){return Object.assign(Error('写入本机合并结果失败'),{cause});}
+test('远端已接收但本机额度不足时停止自动恢复并保留待核实记录',async()=>{
+ const d=device();await d.guard.inspect();await d.guard.run(()=>{d.local().items.push({id:2});});const plan=await d.guard.prepare(),before=clone(d.local()),reads=d.reads();
+ const error=storageFailure(Object.assign(Error('quota'),{name:'QuotaExceededError'})),messages=[];d.failCommit(error);
+ const recovery=createRecovery({guard:d.guard,key:()=> 'repo',delayMs:0,schedule:false,notify:m=>messages.push(m)});
+ await assert.rejects(recovery.confirm(plan),e=>e.cause===error);await recovery.retry();
+ assert.equal(d.reads(),reads);assert.equal(d.writes(),1);assert.equal(recovery.hasPending(),false);
+ assert.ok(d.meta().pending.uploadSha);assert.deepEqual(d.local(),before);
+ assert.match(messages.at(-1),/本机存储/);assert.doesNotMatch(messages.join(' '),/连接中断|网络未能/);
+ d.failCommit(null);await d.guard.prepare();assert.equal(d.meta().pending,undefined);assert.equal(d.writes(),1);
+});
+test('恢复期间本机存储错误停止任务且不清除上传待核实记录',async()=>{
+ for(const code of ['LOCAL_REVISION_CONFLICT','LOCAL_STORAGE_UNAVAILABLE','LOCAL_STORAGE_NOT_READY']){
+  const pending={uploadSha:'accepted'},error=storageFailure(storageFailure(Object.assign(Error('local failure'),{code})));let inspections=0,writes=0;const messages=[];
+  const guard={confirm:async()=>{writes++;throw TypeError('Failed to fetch');},changes:async()=>({base:{pending}}),inspect:async()=>{inspections++;throw error;}};
+  const recovery=createRecovery({guard,key:()=> 'repo',delayMs:0,schedule:false,notify:m=>messages.push(m)});
+  await assert.rejects(recovery.confirm({key:'repo'}),e=>e===error);await recovery.retry();
+  assert.equal(inspections,1);assert.equal(writes,1);assert.equal(recovery.hasPending(),false);assert.equal(pending.uploadSha,'accepted');assert.match(messages.at(-1),/本机存储/);
+ }
 });

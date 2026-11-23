@@ -26,6 +26,17 @@ test('扫码与非图片业务脚本保留，图片入库和同步恢复的预�
   ['上传GitHub备份','o.put(plan.remote.sha,payload)'],
   ['写入本机合并结果（服务器可能已保存，请重新预览核实）',"o.commit(result.db,{sha:response.sha,db:result.db,syncedAt:new Date().toISOString()})"]
  ])restored=restored.replace("step('"+stage+"',()=>"+call+")",call);
+
+ // Storage fix has dedicated quota/concurrency tests; keep all unrelated business compared.
+ restored=restored.replace(/^window\.warehouseRevisionGuardV20261123=WarehouseLocalConsistency\.createGuard\([^\n]+\n/gm,'').replace(/^  window\.warehouseRevisionGuardV20261123\.adopt\(state\);\n/gm,'').replace(/^    window\.warehouseRevisionGuardV20261123\.adopt\(state\);\n/gm,'');
+ for(const name of ['idbPutMainStateV44','idbAddSnapshotV44','commitSync'])restored=restored.replace(fn(restored,name),fn(original,name));
+ const guardStart=restored.indexOf('let localLease=false;async function assertTab()'),guardEnd=restored.indexOf('async function localLock(fn)',guardStart),oldStart=original.indexOf("const revisionKey='warehouseLocalRevision20261023'"),oldEnd=original.indexOf('async function localLock(fn)',oldStart);
+ assert.ok(guardStart>=0&&guardEnd>guardStart&&oldStart>=0&&oldEnd>oldStart);
+ restored=restored.slice(0,guardStart)+original.slice(oldStart,oldEnd)+restored.slice(guardEnd);
+ restored=restored.replaceAll('await assertTab();','assertTab();');
+ const exportStart=restored.indexOf('window.githubGuardExport20261023='),exportEnd=restored.indexOf('window.restoreSnapshotV44=',exportStart),oldExportStart=original.indexOf('window.githubGuardExport20261023='),oldExportEnd=original.indexOf('window.restoreSnapshotV44=',oldExportStart);
+ restored=restored.slice(0,exportStart)+original.slice(oldExportStart,oldExportEnd)+restored.slice(exportEnd);
+ restored=restored.replace("window.restoreSnapshotV44=id=>window.githubGuardRun20261023(async()=>{const record=","window.restoreSnapshotV44=id=>window.githubGuardRun20261023(async()=>{await snapshot('恢复本地快照前保护');const record=").replace("throw Error('本地快照无效');await snapshot('恢复本地快照前保护');const before=db;","throw Error('本地快照无效');const before=db;");
  assert.deepEqual(scripts(restored),scripts(original));
 });
 function fn(source,name){const start=source.indexOf('function '+name+'(');assert.ok(start>=0,name);let at=source.indexOf('{',start),n=1,i=at+1;for(;n;i++){if(source[i]==='{')n++;if(source[i]==='}')n--}return source.slice(start,i)}

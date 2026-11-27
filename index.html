@@ -2145,6 +2145,7 @@ input[type="checkbox"],input[type="radio"]{flex-shrink:0}
 <link rel="stylesheet" href="assets/tail-collisions.css?v=20261117">
 <link rel="stylesheet" href="assets/photo-gallery.css?v=20261117-motion2">
 <link rel="stylesheet" href="assets/pull-refresh.css?v=20261117-hold">
+<link rel="stylesheet" href="assets/outbound-manager.css?v=20261128">
 </head>
 <body>
 <div class="wrap">
@@ -2152,6 +2153,7 @@ input[type="checkbox"],input[type="radio"]{flex-shrink:0}
 <button class="active" onclick="showPage('in')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9L12 3ZM3 7.5l9 4.5 9-4.5M12 12v9M7.5 5.25l9 4.5"/></svg><span>入库</span></button>
 <button onclick="showPage('find')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg><span>找货</span></button>
 <button onclick="showPage('packing')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H5v17h14V4h-3M8 3h8v4H8V3ZM8 12h8M8 16h5"/></svg><span>配单</span></button>
+<button onclick="showPage('outbound')" type="button"><span aria-hidden="true">↗</span><span>出库</span></button>
 <button onclick="showPage('transfer')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15l-4-4M20 17H5l4 4M20 7l-5 4M4 17l5-4"/></svg><span>传输</span></button>
 <button onclick="showPage('data')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7M2 20h20"/></svg><span>数据</span></button>
 </div>
@@ -2512,6 +2514,7 @@ input[type="checkbox"],input[type="radio"]{flex-shrink:0}
 </details>
 </section>
 
+<section class="page" id="outbound"><div class="card"><h3>批量出库</h3><p class="muted">按完整单号匹配，重复单号自动去除。先预览处理清单，再确认出库。</p><label for="managerOutboundOrders">快递单号（每行一个）</label><div class="outbound-entry"><textarea id="managerOutboundOrders" rows="6" placeholder="输入或连续扫码，每行一个完整单号"></textarea><button type="button" class="gray" data-v5-target="managerOutboundOrders">扫码</button></div><label for="managerOutboundNote">出库备注</label><textarea id="managerOutboundNote" rows="2" maxlength="500" placeholder="本批货物的出库说明"></textarea><button type="button" class="primary" id="managerOutboundPreview">预览出库清单</button><div id="managerOutboundStatus" role="status" aria-live="polite"></div><div id="managerOutboundPlan"></div><button type="button" class="primary" id="managerOutboundConfirm" hidden>确认出库</button></div></section>
 <section class="page" id="transfer">
 <div class="card">
   <div class="title">🔁 跨设备传输</div>
@@ -2783,7 +2786,8 @@ input[type="checkbox"],input[type="radio"]{flex-shrink:0}
 </div>
 </div>
 </div>
-<script src="assets/local-consistency.js?v=20261123-quota"></script>
+<script src="assets/outbound-core.js?v=20261128"></script>
+<script src="assets/local-consistency.js?v=20261128"></script>
 <script>
 const KEY="palletWarehouseV1";
 
@@ -2798,7 +2802,7 @@ let storageReadError=false;
 let idbHandle=null;
 let storageWriteQueue=Promise.resolve();
 let snapshotChangeCounter=0;
-window.warehouseRevisionGuardV20261123=WarehouseLocalConsistency.createGuard({readState:idbGetMainStateV44,storage:localStorage,revisionKey:'warehouseLocalRevision20261023'});
+window.warehouseRevisionGuardV20261123=WarehouseLocalConsistency.createGuard({readState:idbGetMainStateV44,storage:localStorage,revisionKey:'warehouseLocalRevision20261023',validate:WarehouseOutboundCore.assertNoNewDuplicateStock});
 let lastKnownRecordCount=Number(localStorage.getItem("warehouseLastKnownCountV44")||0);
 let lastLocalSaveAt=localStorage.getItem("warehouseLastLocalSaveAtV44")||"";
 let lastGitHubBackupAt=localStorage.getItem("warehouseLastGitHubBackupAtV44")||"";
@@ -3283,7 +3287,7 @@ function outboundEventsW107(){if(!Array.isArray(db.outboundEvents))db.outboundEv
 function outboundHistoryRowsW107(){
  const rows=[];
  (db.outboundEvents||[]).forEach(function(event){
-  rows.push({...event.snapshot,outboundNote:event.outboundNote||event.snapshot?.outboundNote||"",id:"out_"+event.id,status:event.cancelledAt?"已撤销出库":"已出库",outTime:event.at,_historyW107:true,_eventIdW107:event.id,_sourceW107:event.source,_taskW107:event.taskMark||"",_correctionW107:event.correctionReason||"",_cancelledAtW107:event.cancelledAt||""});
+  rows.push({...event.snapshot,outboundNote:event.outboundNote||event.snapshot?.outboundNote||"",id:"out_"+event.id,status:event.cancelledAt?"已撤销出库":"已出库",outTime:event.at,_historyW107:true,_eventIdW107:event.id,operatorName:event.operatorName||"未记录",_sourceW107:event.source,_taskW107:event.taskMark||"",_correctionW107:event.correctionReason||"",_cancelledAtW107:event.cancelledAt||""});
  });
  (db.items||[]).forEach(function(x){
   const oldTaken=x.deleted&&/^找货后.*已取走/.test(String(x.deleteReason||""));
@@ -3323,7 +3327,7 @@ function restoreOutboundStateW107(snapshot){
 function recordOutboundW107(item,options){
  const id=Date.now().toString(36)+"_"+Math.random().toString(36).slice(2);
  const snapshot={express:options.express||item?.express||"",customer:item?.customer||"",date:item?.date||"",pallet:item?.pallet||"",inboundNote:options.note||item?.inboundNote||""};
- const event={id,outboundNote:String(options.outboundNote||""),itemId:item?.id??null,at:options.at,source:options.source,taskId:options.taskId||"",taskMark:options.taskMark||"",correctionReason:options.correctionReason||"",snapshot};
+ const event={id,operatorName:"管理员",operatorId:"manager",operatorType:"manager",outboundNote:String(options.outboundNote||""),itemId:item?.id??null,at:options.at,source:options.source,taskId:options.taskId||"",taskMark:options.taskMark||"",correctionReason:options.correctionReason||"",snapshot};
  outboundEventsW107().push(event);
  if(options.outboundNote!==undefined)snapshot.outboundNote=String(options.outboundNote||"");
  if(item&&!item.deleted){item.outboundNote=String(options.outboundNote||"");item.status="已出库";item.outTime=options.at;item.outboundEventId=id;}
@@ -3970,7 +3974,7 @@ function showPage(id){
  document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));
  document.getElementById(id).classList.add("active");
  document.querySelectorAll(".nav button").forEach(x=>x.classList.remove("active"));
- const map={in:0,find:1,packing:2,transfer:3,data:4};
+ const map={in:0,find:1,packing:2,outbound:3,transfer:4,data:5};
  document.querySelectorAll(".nav button")[map[id]].classList.add("active");
  refresh();
  if(id==="transfer"){
@@ -5139,14 +5143,8 @@ async function addExpress(){
  if(!date)return failInbound("入库日期格式不正确");
  let inboundNote=String(document.getElementById("inNoteV86")?.value||"").trim();
 
- let old=db.items.find(x=>
-   !x.deleted &&
-   (x.status==="在库" || !x.status) &&
-   String(x.express||"")===v &&
-   String(x.customer||"").trim()===customer &&
-   normalizeWarehouseDateV59(x.date||"")===date
- );
- if(old){showInboundFailureFeedback("重复：已在 "+(old.pallet||"未记录托盘")+" ｜ "+(old.customer||"未填写客户")+" ｜ "+(old.date||"未填写日期"));toast("相同单号、客户和日期已在库");return false;}
+ let old=db.items.find(x=>WarehouseOutboundCore.isStock(x)&&WarehouseOutboundCore.normalize(x.express)===WarehouseOutboundCore.normalize(v));
+ if(old){showInboundFailureFeedback("重复：已在 "+(old.pallet||"未记录托盘")+" ｜ "+(old.customer||"未填写客户")+" ｜ "+(old.date||"未填写日期"));toast("相同完整单号已在库，请修改原记录");return false;}
 
  const collisionTail=normalizeStoredTrackingW100(v).slice(-4);
  const sameTail=collisionTail.length===4?db.items.filter(x=>!x.deleted&&(x.status==='在库'||!x.status)&&String(x.pallet||'').trim().toUpperCase()===String(p).trim().toUpperCase()&&normalizeStoredTrackingW100(x.express).slice(-4)===collisionTail):[];
@@ -5734,7 +5732,7 @@ async function executeTakenItemsV64(ids,note=""){
 function renderFindCardV49(x){
  if(x._historyW107){
   const status=x.status||"已出库";
-  return '<div class="findResultCard outboundHistoryW107"><div class="findResultLeft"><div class="findResultLine"><span class="label">快递</span><b>'+esc(formatTrackingDisplayW96(x.express)||"-")+'</b></div><div class="outboundStatusW107">'+esc(status)+(status==="已出库"?' ｜ '+esc(formatOutboundTimeW107(x.outTime)):'')+'</div><div class="muted">'+esc(x._sourceW107||"历史")+(x._taskW107?' ｜ '+esc(x._taskW107):'')+'</div>'+(x._taskTimeW107?'<div class="muted">配单时间：'+esc(formatOutboundTimeW107(x._taskTimeW107))+'</div>':'')+(x.inboundNote?'<div class="muted taken-note-display">'+(x._sourceW107==='找货手动出库'?'入库备注':'备注')+'：'+esc(x.inboundNote)+'</div>':'')+(x.outboundNote?'<div class="taken-note-display taken-note-history">取走备注：'+esc(x.outboundNote)+'</div>':'')+(x._correctionW107?'<div class="muted">补发／更正：'+esc(x._correctionW107)+'</div>':'')+(x._cancelledAtW107?'<div class="muted">撤销：'+esc(formatOutboundTimeW107(x._cancelledAtW107))+'</div>':'')+'</div><div class="findResultPallet"><div class="label">原托盘</div><div class="value">'+esc(x.pallet||"-")+'</div><div class="muted">'+esc(x.customer||"-")+'</div></div></div>';
+  return '<div class="findResultCard outboundHistoryW107"><div class="findResultLeft"><div class="findResultLine"><span class="label">快递</span><b>'+esc(formatTrackingDisplayW96(x.express)||"-")+'</b></div><div class="outboundStatusW107">'+esc(status)+(status==="已出库"?' ｜ '+esc(formatOutboundTimeW107(x.outTime)):'')+'</div><div class="muted">'+esc(x._sourceW107||"历史")+' ｜ 操作员：'+esc(x.operatorName||"未记录")+(x._taskW107?' ｜ '+esc(x._taskW107):'')+'</div>'+(x._taskTimeW107?'<div class="muted">配单时间：'+esc(formatOutboundTimeW107(x._taskTimeW107))+'</div>':'')+(x.inboundNote?'<div class="muted taken-note-display">'+(x._sourceW107==='找货手动出库'?'入库备注':'备注')+'：'+esc(x.inboundNote)+'</div>':'')+(x.outboundNote?'<div class="taken-note-display taken-note-history">取走备注：'+esc(x.outboundNote)+'</div>':'')+(x._correctionW107?'<div class="muted">补发／更正：'+esc(x._correctionW107)+'</div>':'')+(x._cancelledAtW107?'<div class="muted">撤销：'+esc(formatOutboundTimeW107(x._cancelledAtW107))+'</div>':'')+'</div><div class="findResultPallet"><div class="label">原托盘</div><div class="value">'+esc(x.pallet||"-")+'</div><div class="muted">'+esc(x.customer||"-")+'</div></div></div>';
  }
  const id=Number(x.id);
  const selected=selectedFindIdsV64.has(id);
@@ -7877,7 +7875,7 @@ window.warehouseGitHubGuard20261023=guard;async function report(fn){try{return a
 <script src="assets/scanner/v6/engine.js?v=20261118-select"></script>
 <script src="assets/scanner/v6/camera.js?v=20261118-select"></script>
 <script src="assets/scanner/v6/photo.js?v=20261118-select"></script>
-<script src="assets/scanner/entries.js?v=20261118-select"></script>
+<script src="assets/scanner/entries.js?v=20261128"></script>
 <script src="assets/data-layout.js?v=20261102-safari-frame"></script>
 <script src="assets/packing-sync-ui.js?v=20261102"></script>
 <script src="assets/inbound-controls.js"></script>
@@ -7894,6 +7892,7 @@ window.warehouseGitHubGuard20261023=guard;async function report(fn){try{return a
 <link rel="stylesheet" href="assets/query-access.css?v=20261115">
 <script src="assets/vendor/pako_deflate-2.1.0.min.js"></script>
 <script src="assets/query-snapshot.js?v=20261116"></script>
-<script src="assets/query-access.js?v=20261119-r2"></script>
+<script src="assets/query-access.js?v=20261128-outbound"></script>
+<script src="assets/outbound-manager.js?v=20261128"></script>
 </body>
 </html>

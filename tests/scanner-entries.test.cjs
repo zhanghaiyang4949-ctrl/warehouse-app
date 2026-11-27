@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {applyScan,targets}=require('../assets/scanner/entries.js');
 function field(value=''){return {value,dispatchEvent(){this.changed=true}}}
-test('六入口及两个分堆模式明确',()=>{assert.equal(Object.keys(targets).length,8);assert.equal(targets.packOrdersV83.mode,'single');assert.equal(targets.blindSortInputW99.mode,'single')});
+test('六入口及两个分堆模式明确',()=>{assert.equal(Object.keys(targets).length,9);assert.equal(targets.packOrdersV83.mode,'single');assert.equal(targets.blindSortInputW99.mode,'single')});
 test('入库保留前导零与合法字符，不触发业务提交',()=>{let n=0;const e=field();assert.equal(applyScan('inExpress',e,'001-ABC',{query(){n++}}).accepted,true);assert.equal(e.value,'001-ABC');assert.equal(n,0)});
 test('快速查询仅调用现有查询',()=>{let n=0;const e=field();applyScan('findInput',e,'0012',{query(){n++}});assert.equal(n,1);assert.equal(e.value,'0012')});
 test('批量完整单号去重，保留同尾号不同全号与原顺序',()=>{const e=field('00001234');assert.equal(applyScan('batchFindInput',e,'00001234').accepted,false);applyScan('batchFindInput',e,'99991234');assert.equal(e.value,'00001234\n99991234')});
@@ -22,7 +22,7 @@ test('all photo entries use existing fill rules and close on navigation',()=>{
   fields[id]={value:'',isConnected:true,parentElement:parent,getClientRects:()=>[{}],dispatchEvent(){},insertAdjacentElement(_,b){buttons.push(b);b.insertAdjacentElement=(_,n)=>buttons.push(n)},buttons};
  }
  const document={readyState:'complete',body:{},getElementById:id=>fields[id],createElement:()=>({dataset:{}}),querySelector:()=>null,addEventListener:(name,fn)=>events[name]=fn};
- const win={document,Event,MutationObserver:class{observe(){}},WarehouseV6Photos:{open:options=>photos.push(options),close:()=>closes++,isOpen:()=>false},V5Scanner:{openScanner:options=>live.push(options),closeScanner(){},isOpen:()=>false},findExpress:()=>queries++,updatePackOrderCountV83:()=>counts++,toast(){},addEventListener:(name,fn)=>events[name]=fn};win.window=win;
+ const win={WarehouseOutboundCore:require('../assets/outbound-core.js'),document,Event,MutationObserver:class{observe(){}},WarehouseV6Photos:{open:options=>photos.push(options),close:()=>closes++,isOpen:()=>false},V5Scanner:{openScanner:options=>live.push(options),closeScanner(){},isOpen:()=>false},findExpress:()=>queries++,updatePackOrderCountV83:()=>counts++,toast(){},addEventListener:(name,fn)=>events[name]=fn};win.window=win;
  vm.runInNewContext(fs.readFileSync('assets/scanner/entries.js','utf8'),win);
  for(const [id,input] of Object.entries(fields)){
   assert.equal(input.buttons.length,2);assert.equal(input.buttons[1].textContent,'照片');input.buttons[1].onclick();const options=photos.at(-1);assert.equal(input.value,'');options.onResult({text:'001-ABC'});assert.equal(input.value,'001-ABC');

@@ -1,6 +1,7 @@
 (function(root){
 'use strict';
 const targets={
+ managerOutboundOrders:{mode:'continuous',title:'批量出库扫码',batch:true},
  palletInput:{mode:'single',title:'托盘号扫码'},
  inExpress:{mode:'single',title:'入库扫码'},findInput:{mode:'single',title:'快速找货扫码'},
  batchFindInput:{mode:'continuous',title:'批量找货扫码',batch:true},
@@ -13,7 +14,7 @@ function applyScan(id,input,text,hooks={}){
  const config=targets[id];if(!config||!text||!text.trim())return {accepted:false,message:'未识别到有效单号'};
  if(config.protect&&input.value.trim())return {accepted:false,message:'请先确认或清空原单号，再扫码'};
  const lines=String(input.value).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- if(config.batch&&lines.includes(text.trim()))return {accepted:false,message:'重复单号，未追加'};
+ if(config.batch&&(id==='managerOutboundOrders'?lines.some(x=>root.WarehouseOutboundCore.normalize(x)===root.WarehouseOutboundCore.normalize(text)):lines.includes(text.trim())))return {accepted:false,message:'重复单号，未追加'};
  const repeated=lines.includes(text.trim());
  input.value=(config.append||config.mode==='continuous')?input.value+(input.value&&!/\n$/.test(input.value)?'\n':'')+text:text;
  if(typeof Event!=='undefined')input.dispatchEvent(new Event('input',{bubbles:true}));

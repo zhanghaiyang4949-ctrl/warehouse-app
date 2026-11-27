@@ -6,7 +6,7 @@ function createSource(env,fetcher=fetch,now=Date.now) {
  const r2=createR2(env,fetcher,now);
  const owner=env.QUERY_GITHUB_OWNER,repo=env.QUERY_GITHUB_REPO,branch=env.QUERY_GITHUB_BRANCH||'main',path=env.QUERY_GITHUB_PATH||'query-secure/query-data.json';
  const token=env.QUERY_GITHUB_TOKEN;
- if(!owner||!repo||!token)throw Error('请配置私有查询数据仓库及只读Token');
+ if(!owner||!repo||!token)throw Error('请配置私有查询数据仓库及服务端Token');
  const base='https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo);
  let checkedAt=0,cached=null,cachedAt=0,loading,checking;
  const versions=new Map();
@@ -44,7 +44,7 @@ function createSource(env,fetcher=fetch,now=Date.now) {
    let decoded=bytes;
    if(bytes[0]===31&&bytes[1]===139){try{decoded=gunzipSync(bytes,{maxOutputLength:20*1024*1024});}catch{throw Object.assign(Error('压缩查询快照无效，请在管理端重新同步'),{status:503,code:'SOURCE_FORMAT_INVALID'});}}
    const data=JSON.parse(decoded.toString());
-   if(data.version!==3||!Array.isArray(data.items)||data.items.some(x=>x.id===undefined||x.id===null)||!/^[a-f0-9]{64}$/.test(data.passwordHash||'')||!Array.isArray(data.photoAttachments||[]))throw Error('查询快照格式无效，请在管理端重新同步');
+   if(![3,4].includes(data.version)||!Array.isArray(data.items)||data.items.some(x=>x.id===undefined||x.id===null)||!/^[a-f0-9]{64}$/.test(data.passwordHash||'')||!Array.isArray(data.photoAttachments||[]))throw Error('查询快照格式无效，请在管理端重新同步');
    cached={...data,revision:hash(bytes)};cachedAt=now();versions.set(cached.revision,{snapshot:cached,expiresAt:now()+120000});
    if(versions.size>3)versions.delete(versions.keys().next().value);return cached;
   })();try{return await loading;}finally{loading=null;}
@@ -56,6 +56,7 @@ function createSource(env,fetcher=fetch,now=Date.now) {
   const bytes=await request(fileUrl(p),true,4*1024*1024,deadline,14000);
   if(bytes[0]!==255||bytes[1]!==216)throw Error('图片不是有效JPEG文件');return bytes.toString('base64');
  }
- return {load,photo,r2,info:async()=>{await privateRepo();return {owner,repo,branch,path};}};
+ const outbound=require('./outbound-source').createOutboundSource(env,fetcher,{privateRepo,invalidate:()=>{cached=null;versions.clear();}});
+ return {...outbound,load,photo,r2,info:async()=>{await privateRepo();return {owner,repo,branch,path};}};
 }
 module.exports={createSource};

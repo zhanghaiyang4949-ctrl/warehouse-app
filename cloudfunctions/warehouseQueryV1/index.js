@@ -26,7 +26,7 @@ exports.main=async(event={})=>{
  if(event.httpMethod!=='POST')return respond(405,{ok:false,code:'METHOD_NOT_ALLOWED',message:'仅支持POST'});
  try {
   const body=event.isBase64Encoded?Buffer.from(event.body||'','base64').toString():event.body;
-  if(typeof body!=='string'||Buffer.byteLength(body)>16384)return respond(400,{ok:false,code:'BAD_REQUEST',message:'请求格式无效'});
+  if(typeof body!=='string'||Buffer.byteLength(body)>65536)return respond(400,{ok:false,code:'BAD_REQUEST',message:'请求格式无效'});
   const {action,args={}}=JSON.parse(body);if(typeof action!=='string'||action.length>40||!args||typeof args!=='object'||Array.isArray(args))return respond(400,{ok:false,code:'BAD_REQUEST',message:'请求参数无效'});
   if(!service)service=createService({repo:createRepo(cloud.database()),source:createSource(process.env),adminSecret:process.env.QUERY_ADMIN_SECRET});
   const data=await service.dispatch(action,args,{adminKey:headers['x-query-admin'],token:String(headers.authorization||'').replace(/^Bearer /,''),ip:event.requestContext?.sourceIp||event.requestContext?.identity?.sourceIp});

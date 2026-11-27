@@ -24,7 +24,7 @@
  }
  function showBadge(){badge.textContent='查询端有 '+pendingTotal+' 项待审核';badge.style.display=pendingTotal?'block':'none';}
  function render(){
-  el('[data-list]').innerHTML=deviceRows.slice().sort((a,b)=>(a.status==='pending'?-1:0)-(b.status==='pending'?-1:0)||String(b.requestedAt).localeCompare(String(a.requestedAt))).map(row=>'<article><div><b>'+esc(row.name)+'</b> · '+esc(statusNames[row.status]||row.status)+'<small>'+esc(row.label||'设备')+'</small><small>申请：'+esc(new Date(row.requestedAt).toLocaleString())+' · 设备 '+esc(row.id.slice(0,8))+'</small></div><div class="query-access-actions">'+(row.status!=='approved'?'<button type="button" class="primary" data-review="approved" data-id="'+esc(row.id)+'">通过</button>':'<button type="button" class="danger" data-review="revoked" data-id="'+esc(row.id)+'">撤销授权</button>')+(row.status==='pending'?'<button type="button" class="gray" data-review="rejected" data-id="'+esc(row.id)+'">拒绝</button>':'')+'</div></article>').join('')||'<p class="muted">暂无人员申请</p>';
+  el('[data-list]').innerHTML=deviceRows.slice().sort((a,b)=>(a.status==='pending'?-1:0)-(b.status==='pending'?-1:0)||String(b.requestedAt).localeCompare(String(a.requestedAt))).map(row=>'<article><div><b>'+esc(row.name)+'</b> · '+esc(statusNames[row.status]||row.status)+'<small>'+esc(row.label||'设备')+'</small><small>申请：'+esc(new Date(row.requestedAt).toLocaleString())+' · 设备 '+esc(row.id.slice(0,8))+'</small></div><div class="query-access-actions">'+(row.status!=='approved'?'<button type="button" class="primary" data-review="approved" data-id="'+esc(row.id)+'">通过</button>':'<button type="button" class="danger" data-review="revoked" data-id="'+esc(row.id)+'">撤销授权</button>')+(row.status==='approved'?'<button type="button" class="gray" data-outbound="'+(row.canOutbound?'false':'true')+'" data-id="'+esc(row.id)+'">'+(row.canOutbound?'关闭出库权限':'开启出库权限')+'</button>':'')+(row.status==='pending'?'<button type="button" class="gray" data-review="rejected" data-id="'+esc(row.id)+'">拒绝</button>':'')+'</div></article>').join('')||'<p class="muted">暂无人员申请</p>';
   el('[data-more]').hidden=!listCursor;showBadge();
  }
  async function refresh(append=false){
@@ -41,6 +41,8 @@
  el('[data-disconnect]').onclick=()=>{key='';sessionStorage.removeItem(secretKey);el('[data-secret]').value='';clearInterval(timer);badge.style.display='none';deviceRows=[];el('[data-list]').replaceChildren();say('审核管理已断开；查询自动同步需重新连接后继续。');};
  badge.onclick=()=>{showPage('data');setWorkspaceModeW106('data','query');const card=document.getElementById('queryManageCardV72');card.open=true;card.scrollIntoView({behavior:'smooth',block:'start'});};
  section.addEventListener('click',async event=>{
+  const permission=event.target.closest('[data-outbound]');
+  if(permission&&!busy){const row=deviceRows.find(x=>x.id===permission.dataset.id);if(!row)return;const enabled=permission.dataset.outbound==='true';if(!confirm(row.name+'：是否'+(enabled?'开启':'关闭')+'该设备的出库权限？'))return;busy=true;permission.disabled=true;try{await call('adminSetOutboundPermission',{id:row.id,enabled});busy=false;await refresh();}catch(error){say(error.message);}finally{busy=false;permission.disabled=false;}return;}
   const button=event.target.closest('[data-review]');if(!button||busy)return;
   const row=deviceRows.find(x=>x.id===button.dataset.id);if(!row)return;
   const description={approved:'通过该人员在此设备上的查询申请',rejected:'拒绝此申请',revoked:'撤销该设备授权，当前登录也将失效'}[button.dataset.review];
@@ -51,24 +53,19 @@
  let logCursor='';
  async function logs(append=false){
   try{const page=await call('adminLogs',{cursor:append?logCursor:''}),host=el('[data-log-list]');if(!append)host.replaceChildren();
-   const names={request:'提交登录申请',login:'登录成功',device_approved:'通过授权',device_rejected:'拒绝申请',device_revoked:'撤销授权'};
-   for(const row of page.logs){const line=document.createElement('div');line.className='query-access-log';line.textContent=new Date(row.at).toLocaleString()+' · '+row.actor+' · '+(names[row.action]||row.action)+' · '+row.name+'（设备 '+row.targetId.slice(0,8)+'）';host.append(line);}
+   const names={request:'提交登录申请',login:'登录成功',device_approved:'通过授权',device_rejected:'拒绝申请',device_revoked:'撤销授权',outbound_permission_enabled:'开启出库权限',outbound_permission_disabled:'关闭出库权限',outbound_committed:'批量出库',outbound_recovered:'核实出库结果'};
+   for(const row of page.logs){const line=document.createElement('div');line.className='query-access-log';line.textContent=new Date(row.at).toLocaleString()+' · '+row.actor+' · '+(names[row.action]||row.action)+' · '+row.name+'（设备 '+String(row.targetId||'').slice(0,8)+'）';host.append(line);}
    logCursor=page.nextCursor;el('[data-more-logs]').hidden=!logCursor;
   }catch(error){say(error.message);}
  }
  el('[data-logs]').onclick=()=>logs();el('[data-more-logs]').onclick=()=>logs(true);
  const originalPayload=root.buildQueryPayloadV72;
  root.buildQueryPayloadV72=function(){
-  const payload=originalPayload(),items=db.items.filter(x=>!x.deleted&&(!x.status||x.status==='在库'));
-  payload.version=3;payload.items=payload.items.map((x,i)=>({...x,id:String(items[i].id)}));
-  const ids=new Set(items.map(x=>String(x.id))),pallets=new Set(items.map(x=>String(x.pallet)));
-  payload.photoAttachments=(db.photoAttachments||[]).filter(p=>!p.deleted&&(p.targetType==='item'&&ids.has(String(p.targetId))||p.targetType==='pallet'&&pallets.has(String(p.targetId)))).map(p=>({id:p.id,targetType:p.targetType,targetId:p.targetId,note:p.note||'',...(p.storage?.provider==='r2'?{storage:{provider:'r2',bucket:p.storage.bucket,full:p.storage.full,thumbnail:p.storage.thumbnail},hash:p.hash,thumbHash:p.thumbHash,bytes:p.bytes,thumbBytes:p.thumbBytes}:{github:{owner:p.github?.owner,repo:p.github?.repo,branch:p.github?.branch,full:p.github?.full,thumbnail:p.github?.thumbnail}})}));
-  return payload;
+  return root.WarehouseOutboundCore.projectSnapshot(db,originalPayload());
  };
  // 仅替换查询快照的发布目的地；不替换库存保存、库存备份或配单操作。
  root.putQueryDataToGitHubV73=async function(){
-  const source=await call('adminInfo'),c=getGitHubConfigV44(),payload=buildQueryPayloadV72();
-  if(!payload.passwordHash)throw Error('请先保存查询密码');
+  const source=await call('adminInfo'),c=getGitHubConfigV44();
   if(c.owner!==source.owner||c.repo!==source.repo||c.branch!==source.branch)throw Error('审核服务配置的私有仓库与当前备份仓库不一致，请核对查询服务配置');
   if(!c.token)throw Error('请先填写GitHub Token');
   const url='https://api.github.com/repos/'+encodeURIComponent(source.owner)+'/'+encodeURIComponent(source.repo)+'/contents/'+source.path.split('/').map(encodeURIComponent).join('/');
@@ -77,6 +74,12 @@
   try{
    const current=await fetch(url+'?ref='+encodeURIComponent(source.branch),{headers,cache:'no-store',signal:controller.signal});let sha='';
    if(current.ok)sha=(await current.json()).sha;else if(current.status!==404)throw Error('私有查询快照读取失败：'+current.status);
+   const guard=root.warehouseGitHubGuard20261023;if(!guard)throw Error('同步保护尚未就绪，请重新打开页面');
+   const plan=await guard.prepare();
+   if(!plan.base||!plan.remote.sha||plan.base.pending||plan.base.sha!==plan.remote.sha||root.WarehouseOfflineSync.changes(plan.base.db,plan.local).length||root.WarehouseOfflineSync.changes(plan.remote.db,plan.local).length)throw Error('库存有未同步变化，请先在数据安全中同步并确认，再同步查询数据');
+   await root.warehouseRevisionGuardV20261123.assertFresh();
+   if(plan.localHash!==await guard.hashLocal())throw Error('本机库存已变化，请重新同步');
+   const payload=root.WarehouseOutboundCore.projectSnapshot(plan.local,originalPayload());if(!payload.passwordHash)throw Error('请先保存查询密码');
    const content=source.path.endsWith('.gz')?root.WarehouseQuerySnapshot.encode(payload):utf8ToBase64V44(JSON.stringify(payload));
    const body={message:'Update private read-only query snapshot',branch:source.branch,content,...(sha?{sha}:{})};
    const response=await fetch(url,{method:'PUT',headers,body:JSON.stringify(body),signal:controller.signal});

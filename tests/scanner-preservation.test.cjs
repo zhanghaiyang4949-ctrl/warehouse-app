@@ -8,7 +8,7 @@ test('扫码与非图片业务脚本保留，图片入库和同步恢复的预�
  for(const helper of ['writeAuxiliaryStorageV20261117','releaseVerifiedMirrorV20261117'])restored=restored.replace(fn(restored,helper)+'\n','');
  restored=restored.replace(/^[ \t]*releaseVerifiedMirrorV20261117\([^\n]+\n/gm,'').replaceAll('writeAuxiliaryStorageV20261117(', 'localStorage.setItem(').replaceAll('/* IndexedDB 已保存主数据，不再向小容量缓存重复写整库。 */','try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){}');
  for(const name of ['safePersistV44'])restored=restored.replace(fn(restored,name),fn(original,name));
- for(const name of ['addExpress','recover','formatTrackingDisplayW96']){
+ for(const name of ['addExpress','recover','formatTrackingDisplayW96','showPage','outboundHistoryRowsW107','recordOutboundW107','renderFindCardV49']){
   const previous=fn(original,name),current=fn(restored,name);restored=restored.replace(current,previous);
  }
  restored=restored.replace(fn(original,'recover')+'\nasync function inspect',fn(original,'recover')+'async function inspect');

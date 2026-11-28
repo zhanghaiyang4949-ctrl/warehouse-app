@@ -1,0 +1,13 @@
+# Manager console visual refresh — 2026-11-28
+
+Scope: computer manager follows supplied Cloudflare console screenshot: neutral canvas, quiet thin borders, regular readable system typography, light active nav, restrained blue actions, centered content. Do not restore decorative headers or marketing copy removed earlier. Mobile keeps exact current structure/spacing/field/order/nav geometry; only palette/font family changes.
+
+Tokens: canvas #fafafa, surface #ffffff, divider #e5e7eb, ink #202124, muted #667085, action #2563eb. System UI font with Segoe UI/Microsoft YaHei fallback; keep phone font sizes unchanged. Desktop 224px fixed left sidebar; main content max1280px, centered within remaining viewport, 24–56px gutters. Sidebar has a scrollable six-item nav and separate fixed-bottom utility area, so blank button never shares nav space. At651–900px use176px sidebar, same existing desktop breakpoint650. At<=650 sidebar wrapper display:contents; restore original six-column fixed bottom-nav selector without changing geometry.
+
+Layout sketch: [six-item sidebar | centered warehouse forms/results]; [blank button bottom-left | content continues]. Screenshot serves spacing/border/type reference, not literal Cloudflare widgets. Existing forms, data, dialogs, tools and storage remain intact.
+
+Implementation: wrap existing nav+blank utility in aside; late console-theme.css contains palette/font globals plus desktop-only geometry. Keep inline blank-view controller unchanged, add external blank-shortcut.js listening only while blank; two separate unmodified Enter keydowns restore via existing history, ignore repeat/IME; restored blank tab without a back entry safely replaces current state. Existing browser Back keeps working. Blank screen stays fully white.
+
+Verification: unit tests blank keys/history preservation and business script preservation; real browser compare baseline/current phone geometry, desktop nav utility non-overlap at short heights and normal widths, all six pages, blank/back/double Enter preserving form text. Visually inspect desktop screenshots. Regenerate diagnostic entry from main plus its existing collector. Publish after verification within standing authorization; no live inventory changes.
+
+Verified: 204 Node tests pass; 375/390/430px phone baseline comparisons pass across all six pages; 1024x360 desktop short-window and 2550x1000 desktop checks pass; 1440px desktop data-page screenshot visually inspected. Data button is hit-testable, utility remains bottom-left, double Enter and Back preserve current form. No business scripts changed and diagnostic collector retained.

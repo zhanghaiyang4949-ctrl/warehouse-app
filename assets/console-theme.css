@@ -1,0 +1,34 @@
+/* Warehouse console: neutral surfaces, quiet hierarchy, existing mobile geometry. */
+:root{--ink:#202124;--navy:#202124;--blue:#2563eb;--line:#e5e7eb;--soft:#f7f8fa;--green:#20734f;--muted:#667085}
+body{background:#fafafa;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+button,input,textarea,select{font-family:inherit}
+button.primary{background:var(--blue);border-color:var(--blue)}button.gray{background:#f5f6f8;color:#344054;border-color:#e4e7ec}button.danger{background:#b42332;color:#fff}button.success{background:#20734f;color:#fff}
+.card,.findResultCard{border-color:var(--line)}.muted{color:var(--muted)}
+.inboundCurrentContextV61>div{background:#f8fafc!important;border-color:#e5e7eb!important}.inboundCurrentContextV61 span{color:#667085!important}.inboundCurrentContextV61 b{color:#202124!important}
+.iosDateDisplay{background:#f8fafc!important;border-color:#dfe3e8!important;color:#344054!important}
+.findResultPallet{background:#eff6ff;color:#1d4ed8}.findModeSwitchW105{background:#f2f4f7;border-color:#e4e7ec}.findModeSwitchW105 input:checked+span{color:#1d4ed8}
+th{background:#f8f9fb;color:#475467}td{border-color:#eaecf0}.empty{background:#fafafa;color:#667085;border-color:#dfe3e8}
+.warehouse-sidebar,.warehouse-sidebar-footer{display:contents}
+@media(min-width:651px){
+ :root{--console-sidebar-width:224px;--console-gutter:clamp(24px,3vw,56px)}
+ .wrap{max-width:none;min-height:100dvh;margin:0;padding:28px var(--console-gutter) 56px calc(var(--console-sidebar-width) + var(--console-gutter))}
+ .wrap>.page{min-width:0;max-width:1280px;margin-inline:auto}
+ .warehouse-sidebar{position:fixed;inset:0 auto 0 0;z-index:90;display:flex;flex-direction:column;box-sizing:border-box;width:var(--console-sidebar-width);height:100dvh;padding:20px 12px 16px;background:#fbfbfc;border-right:1px solid #e5e7eb}
+ .warehouse-sidebar>.nav{position:static;inset:auto;display:flex;flex-direction:column;flex:1 1 0%;gap:4px;width:100%;min-height:0;margin:0;padding:0 0 4px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .warehouse-sidebar>.nav button{flex:0 0 auto;gap:10px;min-height:44px;padding:10px 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:#475467;font-size:14px;font-weight:500;line-height:1.5;box-shadow:none}
+ .warehouse-sidebar>.nav button.active{background:#f0f2f5;color:#101828;border-color:transparent;font-weight:600}.warehouse-sidebar>.nav button.active:after{display:none}.warehouse-sidebar>.nav button.active svg{color:#2563eb}.warehouse-sidebar>.nav button:hover{background:#f1f3f5}
+ .warehouse-sidebar>.nav svg{width:18px;height:18px;stroke-width:1.6}
+ .warehouse-sidebar-footer{display:block;flex:none;margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb}
+ .warehouse-sidebar-footer>.warehouse-blank-button{position:static;inset:auto;display:flex;align-items:center;justify-content:flex-start;gap:10px;box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:#475467;font:inherit;font-size:14px;font-weight:500;box-shadow:none}
+ .warehouse-sidebar-footer>.warehouse-blank-button:hover{background:#f0f2f5}.warehouse-sidebar-footer>.warehouse-blank-button svg{width:18px;height:18px}
+ .card{padding:22px;border-radius:8px;box-shadow:none}.card>.title:first-child{font-size:18px;font-weight:600;border-bottom-color:#eaecf0}.title{color:#202124;font-weight:600;letter-spacing:0}
+ #in>.card{padding:24px}.card>br+.title{font-size:13px;color:#475467;font-weight:600}
+ input,textarea,select{border-color:#d0d5dd;border-radius:6px}button.primary,button.success,button.gray,button.danger{border-radius:6px;font-weight:500;box-shadow:none}
+ .stat div{background:#fff;border-color:#e5e7eb;border-radius:8px;padding:18px}.stat b{color:#101828;font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+ .batchFindDetails{border-radius:8px!important}.findModeSwitchW105{border-radius:7px}.findModeSwitchW105 input:checked+span{box-shadow:0 1px 2px #10182810}
+ .findResultCard{border-radius:8px;box-shadow:none}.modalBox{border-radius:10px;box-shadow:0 16px 48px #10182826}.modalMask{background:#10182866}
+ .inboundStickyPanelV61{box-shadow:none}.lastInboundW95{background:#f0f9f3;border-color:#d5e9dc}.recentInboundWrap{border-top-color:#eaecf0}
+}
+@media(min-width:651px) and (max-width:900px){:root{--console-sidebar-width:176px;--console-gutter:20px}.wrap{padding-top:20px}.card,#in>.card{padding:18px}.warehouse-sidebar{padding-inline:8px}.warehouse-sidebar>.nav button,.warehouse-sidebar-footer>.warehouse-blank-button{padding-inline:10px}}
+/* Same six-column phone navigation as before wrapping the sidebar. No phone layout changes. */
+@media(max-width:650px){.warehouse-sidebar>.nav{grid-template-columns:repeat(6,minmax(0,1fr))}.warehouse-sidebar>.nav button{min-width:0;font-size:12px}.nav button.active{background:#eef2f8;color:#1d4ed8}}

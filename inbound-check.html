@@ -2149,6 +2149,7 @@ input[type="checkbox"],input[type="radio"]{flex-shrink:0}
 </head>
 <body>
 <div class="wrap">
+<aside class="warehouse-sidebar" aria-label="功能导航">
 <div class="nav">
 <button class="active" onclick="showPage('in')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9L12 3ZM3 7.5l9 4.5 9-4.5M12 12v9M7.5 5.25l9 4.5"/></svg><span>入库</span></button>
 <button onclick="showPage('find')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg><span>找货</span></button>
@@ -2157,7 +2158,10 @@ input[type="checkbox"],input[type="radio"]{flex-shrink:0}
 <button onclick="showPage('transfer')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15l-4-4M20 17H5l4 4M20 7l-5 4M4 17l5-4"/></svg><span>传输</span></button>
 <button onclick="showPage('data')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7M2 20h20"/></svg><span>数据</span></button>
 </div>
-<button class="warehouse-blank-button" type="button" onclick="openWarehouseBlankView()" title="显示空白页面，按浏览器返回即可恢复"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5"/></svg><span>空白页</span></button>
+<div class="warehouse-sidebar-footer">
+<button class="warehouse-blank-button" type="button" onclick="openWarehouseBlankView()" title="显示空白页，连续按两次回车或浏览器返回即可恢复"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5"/></svg><span>空白页</span></button>
+</div>
+</aside>
 <section class="page active" id="in">
 <div class="card">
 <div class="title">到货入库</div>
@@ -7894,6 +7898,8 @@ window.warehouseGitHubGuard20261023=guard;async function report(fn){try{return a
 <script src="assets/query-snapshot.js?v=20261116"></script>
 <script src="assets/query-access.js?v=20261128-outbound"></script>
 <script src="assets/outbound-manager.js?v=20261128"></script>
+<link rel="stylesheet" href="assets/console-theme.css?v=20261128-console">
+<script src="assets/blank-shortcut.js?v=20261128-console"></script>
 <script>
 (function(){
  'use strict';

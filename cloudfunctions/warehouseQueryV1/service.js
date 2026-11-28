@@ -10,7 +10,7 @@ function createService({repo,source,adminSecret,now=Date.now}) {
  const compactCache=new Map();
  function projectItem(x,photos){return {
   id:String(x.id),express:String(x.express||''),last4:String(x.last4||String(x.express||'').slice(-4)),customer:String(x.customer||''),date:String(x.date||''),pallet:String(x.pallet||''),
-  ...Object.fromEntries(['status','outboundNote','operatorName','outTime','at','time','source','itemId'].filter(k=>['string','number','boolean'].includes(typeof x[k])).map(k=>[k,x[k]])),
+  ...Object.fromEntries(['status','inboundNote','outboundNote','operatorName','outTime','at','time','source','itemId'].filter(k=>['string','number','boolean'].includes(typeof x[k])).map(k=>[k,x[k]])),
   photos:photos.filter(p=>p.targetType==='item'&&String(p.targetId)===String(x.itemId??x.id)||p.targetType==='pallet'&&String(p.targetId)===String(x.pallet)).map(p=>({id:p.id,note:String(p.note||''),type:p.targetType}))
  };}
  function compact(snapshot){

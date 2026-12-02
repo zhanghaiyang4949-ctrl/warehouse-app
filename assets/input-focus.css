@@ -1,0 +1,4 @@
+/* Keep mobile text fields at Safari's non-zooming size, including coarse-pointer landscape. */
+@media(max-width:650px),(hover:none) and (pointer:coarse){
+ #batchFindInput,#transfer textarea,#transfer input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=hidden]){font-size:16px!important}
+}

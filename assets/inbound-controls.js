@@ -3,6 +3,8 @@
  document.getElementById('clearInboundPallet').addEventListener('click', () => {
   pallet.value = '';
   pallet.dispatchEvent(new Event('input', { bubbles: true }));
+  pallet.focus({ preventScroll: true });
+  pallet.setSelectionRange(0, 0);
  });
 
  const customer = document.getElementById('inCustomer');

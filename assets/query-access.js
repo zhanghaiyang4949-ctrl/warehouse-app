@@ -1,20 +1,47 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.WarehouseQueryAdminStorage=factory();})(typeof globalThis==='undefined'?this:globalThis,function(){
+'use strict';
+function create(options){
+ const memory=new Map();let connection;
+ function web(name){try{return options[name]}catch{return null}}
+ function database(){if(connection)return connection;connection=new Promise(resolve=>{const idb=web('indexedDB');if(!idb){resolve(null);return;}let done=false,request;const finish=db=>{if(done){db?.close();return;}done=true;clearTimeout(timer);resolve(db);};const timer=setTimeout(()=>finish(null),3000);try{request=idb.open('warehouse-query-admin-settings-v1',1);request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('credentials'))request.result.createObjectStore('credentials',{keyPath:'key'});};request.onsuccess=()=>finish(request.result);request.onerror=()=>finish(null);request.onblocked=()=>finish(null);}catch{finish(null);}});return connection;}
+ async function idbRead(key){const db=await database();if(!db)return undefined;return new Promise(resolve=>{try{const tx=db.transaction('credentials','readonly'),req=tx.objectStore('credentials').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(undefined);tx.onabort=()=>resolve(undefined);}catch{resolve(undefined);}});}
+ async function idbWrite(key,value){const db=await database();if(!db)return false;return new Promise(resolve=>{try{const tx=db.transaction('credentials','readwrite');tx.objectStore('credentials').put({key,value});tx.oncomplete=()=>resolve(true);tx.onerror=()=>resolve(false);tx.onabort=()=>resolve(false);}catch{resolve(false);}});}
+ let writes=Promise.resolve();
+ return {
+  async get(key){if(memory.has(key))return memory.get(key);await writes;const row=await idbRead(key);if(memory.has(key))return memory.get(key);if(row){memory.set(key,row.value);return row.value;}for(const name of ['localStorage','sessionStorage'])try{const text=web(name)?.getItem(key);if(text!==null&&text!==undefined){const value=JSON.parse(text);memory.set(key,value);return value;}}catch{}return null;},
+  set(key,value){memory.set(key,value);const task=writes.then(async()=>{let durable=await idbWrite(key,value);for(const name of ['localStorage','sessionStorage'])try{web(name)?.setItem(key,JSON.stringify(value));if(name==='localStorage'&&web(name))durable=true;}catch{}return durable;});writes=task.catch(()=>false);return task;},
+  remove(key){memory.set(key,null);const task=writes.then(async()=>{await idbWrite(key,null);for(const name of ['localStorage','sessionStorage'])try{web(name)?.removeItem(key);}catch{}});writes=task.catch(()=>{});return task;}
+ };
+}
+return {create};
+});
+
 (function(root){
  'use strict';
- const configKey='warehouseQueryAccessV1',secretKey='warehouseQueryAdminSessionV1';
+ const configKey='warehouseQueryAccessV1',secretKey='warehouseQueryAdminSessionV1',rememberKey='warehouseQueryAdminRememberV1';
+ const vault=root.WarehouseQueryAdminStorage.create(root);let connected=false,credentialEpoch=0,userTouched=false,storageWarning='',rememberedIdentity='';
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let settings;try{settings=JSON.parse(localStorage.getItem(configKey)||'{}');}catch{settings={};}
+ const configuredEndpoint=!!settings.endpoint;
  if(!settings.endpoint)settings.endpoint='https://papaya-warehouse-d8e9ta3f6735f7d-1302971280.ap-shanghai.app.tcloudbase.com/warehouse-query';
- let key=sessionStorage.getItem(secretKey)||'',busy=false,listCursor='',deviceRows=[],pendingTotal=0,timer;
+ let key='';try{key=sessionStorage.getItem(secretKey)||'';}catch{}
+ let busy=false,listCursor='',deviceRows=[],pendingTotal=0,timer;
  const statusNames={pending:'待审核',approved:'已授权',rejected:'已拒绝',revoked:'已撤销'};
- const section=document.createElement('section');section.className='query-access';section.innerHTML='<h4>查询人员与设备授权</h4><p class="muted">人员在查询端提交申请后，在这里审核。授权绑定本设备；更换设备需重新申请。</p><label>腾讯云查询服务地址<input data-endpoint type="url" placeholder="https://…/warehouse-query"></label><label>查询管理密钥<input data-secret type="password" autocomplete="off" placeholder="只保留在当前管理会话，不会上传到GitHub"></label><div class="query-access-actions"><button type="button" data-connect class="primary">连接并查看申请</button><button type="button" data-refresh class="gray">刷新申请</button><button type="button" data-disconnect class="gray">断开审核管理</button></div><div data-status class="query-access-status" role="status">尚未连接审核服务。原库存操作和备份功能可照常使用。</div><div data-list class="query-access-list"></div><button type="button" data-more class="gray" hidden>加载更多人员</button><details style="margin-top:12px"><summary>登录与审核记录</summary><div class="query-access-actions"><button data-logs type="button" class="gray">刷新记录</button></div><div data-log-list></div><button data-more-logs type="button" class="gray" hidden>更早记录</button></details>';
+ const section=document.createElement('section');section.className='query-access';section.innerHTML='<h4>查询人员与设备授权</h4><p class="muted">人员在查询端提交申请后，在这里审核。授权绑定本设备；更换设备需重新申请。</p><label>腾讯云查询服务地址<input data-endpoint type="url" placeholder="https://…/warehouse-query"></label><label>查询管理密钥<input data-secret type="password" autocomplete="off" placeholder="输入查询管理密钥"></label><label class="query-secret-remember"><input data-remember type="checkbox" role="switch">在本机保存管理密钥</label><p class="muted">开启并连接成功后自动填入；密钥仅保存在当前浏览器，不进入库存或GitHub备份。</p><div class="query-access-actions"><button type="button" data-connect class="primary">连接并查看申请</button><button type="button" data-refresh class="gray">刷新申请</button><button type="button" data-disconnect class="gray">断开并清除密钥</button></div><div data-status class="query-access-status" role="status">尚未连接审核服务。原库存操作和备份功能可照常使用。</div><div data-list class="query-access-list"></div><button type="button" data-more class="gray" hidden>加载更多人员</button><details style="margin-top:12px"><summary>登录与审核记录</summary><div class="query-access-actions"><button data-logs type="button" class="gray">刷新记录</button></div><div data-log-list></div><button data-more-logs type="button" class="gray" hidden>更早记录</button></details>';
  document.getElementById('queryManageCardV72').append(section);
  // 旧设置指向公共快照仓库；安全版的来源由云函数固定配置，不再由这个输入框决定。
  const oldRepoField=document.getElementById('queryRepoV73');if(oldRepoField)oldRepoField.parentElement.hidden=true;
  const el=selector=>section.querySelector(selector),badge=document.createElement('button');badge.className='query-access-badge';badge.type='button';document.body.append(badge);
  el('[data-endpoint]').value=settings.endpoint||'';el('[data-secret]').value=key;
- function say(message){el('[data-status]').textContent=message;}
+ function say(message){el('[data-status]').textContent=message+(storageWarning?'；'+storageWarning:'');}
+ function canonical(value){try{const url=new URL(value);return url.protocol==='https:'?url.href:'';}catch{return '';}}
+ const initialEpoch=credentialEpoch,ready=(async()=>{const row=await vault.get(rememberKey);if(credentialEpoch!==initialEpoch||userTouched||!row||typeof row.key!=='string'||!row.key||!canonical(row.endpoint))return;if(!configuredEndpoint){settings.endpoint=row.endpoint;el('[data-endpoint]').value=row.endpoint;}if(canonical(row.endpoint)!==canonical(settings.endpoint))return;rememberedIdentity=JSON.stringify({endpoint:canonical(row.endpoint),key:row.key});el('[data-remember]').checked=true;if(!key){key=row.key;el('[data-secret]').value=key;}})();
+ async function persistRemembered(){if(!el('[data-remember]').checked)return;if(!connected||!key||el('[data-secret]').value.trim()!==key||canonical(el('[data-endpoint]').value)!==endpoint())return;const row={endpoint:endpoint(),key},identity=JSON.stringify(row);if(identity===rememberedIdentity)return;const durable=await vault.set(rememberKey,row);if(el('[data-remember]').checked){storageWarning=durable?'':'本机暂不能长期保存密钥，当前连接仍可使用';if(durable)rememberedIdentity=identity;}}
+ for(const selector of ['[data-secret]','[data-endpoint]'])el(selector).addEventListener('input',()=>{userTouched=true;credentialEpoch++;});
+ el('[data-remember]').onchange=async()=>{userTouched=true;await ready;if(!el('[data-remember]').checked){rememberedIdentity='';storageWarning='';await vault.remove(rememberKey);}else await persistRemembered();say(el('[data-remember]').checked?(connected?'已开启本机保存':'连接成功后会保存管理密钥'):'已移除长期保存的密钥；当前会话仍可使用');};
  function endpoint(){const url=new URL(settings.endpoint);if(url.protocol!=='https:')throw Error('查询服务地址必须使用HTTPS');return url.href;}
  async function call(action,args={}){
+  await ready;
   if(!key)throw Error('请先输入查询管理密钥，连接审核服务');
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
   try{
@@ -28,17 +55,17 @@
   el('[data-more]').hidden=!listCursor;showBadge();
  }
  async function refresh(append=false){
-  if(busy)return;busy=true;
-  try{const page=await call('adminList',{cursor:append?listCursor:''});deviceRows=append?deviceRows.concat(page.devices):page.devices;pendingTotal=page.pendingTotal;listCursor=page.nextCursor;render();say('已连接；'+pendingTotal+' 项待审核'+(listCursor?'（还有更多人员）':''));}
+  if(busy)return;busy=true;const own=credentialEpoch;
+  try{const page=await call('adminList',{cursor:append?listCursor:''});if(own!==credentialEpoch||!key)return;connected=true;await persistRemembered();if(own!==credentialEpoch||!key)return;deviceRows=append?deviceRows.concat(page.devices):page.devices;pendingTotal=page.pendingTotal;listCursor=page.nextCursor;render();say('已连接；'+pendingTotal+' 项待审核'+(listCursor?'（还有更多人员）':''));}
   catch(error){say(error.message);}finally{busy=false;}
  }
  function schedule(){clearInterval(timer);if(key&&settings.endpoint)timer=setInterval(()=>{if(!document.hidden)refresh();},30000);}
  el('[data-connect]').onclick=async()=>{
-  settings={endpoint:el('[data-endpoint]').value.trim()};key=el('[data-secret]').value.trim();
-  try{endpoint();const info=await call('adminInfo');localStorage.setItem(configKey,JSON.stringify(settings));sessionStorage.setItem(secretKey,key);say('已连接私有查询数据仓库 '+info.repo);await refresh();schedule();}catch(error){say(error.message);}
+  userTouched=true;const own=++credentialEpoch,requestedEndpoint=el('[data-endpoint]').value.trim(),requestedKey=el('[data-secret]').value.trim();await ready;if(own!==credentialEpoch)return;settings={endpoint:requestedEndpoint};key=requestedKey;connected=false;
+  try{endpoint();const info=await call('adminInfo');if(own!==credentialEpoch)return;connected=true;rememberedIdentity='';try{localStorage.setItem(configKey,JSON.stringify(settings));}catch{}try{sessionStorage.setItem(secretKey,key);}catch{}await persistRemembered();if(own!==credentialEpoch)return;say('已连接私有查询数据仓库 '+info.repo);await refresh();schedule();}catch(error){if(own===credentialEpoch)say(error.message);}
  };
  el('[data-refresh]').onclick=()=>refresh();el('[data-more]').onclick=()=>refresh(true);
- el('[data-disconnect]').onclick=()=>{key='';sessionStorage.removeItem(secretKey);el('[data-secret]').value='';clearInterval(timer);badge.style.display='none';deviceRows=[];el('[data-list]').replaceChildren();say('审核管理已断开；查询自动同步需重新连接后继续。');};
+ el('[data-disconnect]').onclick=async()=>{userTouched=true;credentialEpoch++;key='';connected=false;rememberedIdentity='';storageWarning='';try{sessionStorage.removeItem(secretKey);}catch{}el('[data-secret]').value='';el('[data-remember]').checked=false;clearInterval(timer);badge.style.display='none';deviceRows=[];el('[data-list]').replaceChildren();await vault.remove(rememberKey);say('已断开审核管理并移除本机保存的密钥。');};
  badge.onclick=()=>{showPage('data');setWorkspaceModeW106('data','query');const card=document.getElementById('queryManageCardV72');card.open=true;card.scrollIntoView({behavior:'smooth',block:'start'});};
  section.addEventListener('click',async event=>{
   const permission=event.target.closest('[data-outbound]');
@@ -87,6 +114,7 @@
    localStorage.setItem('queryLastSyncAtV73',new Date().toISOString());return payload.items.length;
   }finally{clearTimeout(timeout);}
  };
+ root.addEventListener?.('storage',event=>{if(event.key===rememberKey&&!event.newValue){el('[data-remember]').checked=false;rememberedIdentity='';storageWarning='';}});
  root.WarehouseQueryAccessTransport={call};
- schedule();if(key&&settings.endpoint)refresh();
+ ready.then(()=>{schedule();if(key&&settings.endpoint)refresh();});
 })(window);

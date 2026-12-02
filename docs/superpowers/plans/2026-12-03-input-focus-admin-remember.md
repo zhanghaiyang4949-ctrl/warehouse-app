@@ -1,0 +1,10 @@
+# Manager input focus and remembered admin credential — 2026-12-03
+
+Requirements: clear pallet input returns synchronous focus/caret to pallet for next entry; batch-find and transfer text fields do not trigger iPhone focus zoom; optional local remember switch for query admin secret.
+
+1. After clearing pallet and dispatching existing input event, focus preventScroll and set empty caret. Preserve IME/customer uppercase/inbound events.
+2. Scoped phone/coarse-pointer CSS ensures16px at rest and focus for batchFindInput and transfer editable text/password/URL/textarea fields; keep box/grid layout, viewport zoom accessibility.
+3. Add separate credential vault (IndexedDB with guarded local/session fallbacks), not main inventory DB; bundle helper into query-access for cached-HTML compatibility. Opt-in switch default off, verified endpoint+secret saved after successful connection, matching-endpoint restore/autofill. Uncheck deletes long-term record while keeping current session; disconnect clears both saved and session credential. Storage quota cannot block live connection. Late async load/connection must not overwrite newer user edits or resurrect disconnected state. Only browser-local storage; no server/env/source-secret edits and no backup payload changes.
+4. Test actual focus/caret; persistence opt-in/off, endpoint binding, quota and disconnect races; real browser fake-service tests of font size/focus geometry, reloading auto-fill, secret not in db/query snapshot. Preserve other business scripts and diagnostic entry. Publish after tests within prior standing authorization.
+
+Verification:218 Node tests pass,48 Chromium390px fake-service browser checks pass, including real IndexedDB reload restoration, blocked localStorage writes, no main db/revision changes and no key in query payload. Focus size checks are browser viewport tests; iOS-specific autozoom prevention uses16px CSS, no physical iPhone session was used. Review startup-disconnect race fixed with an immediate post-ready generation check and regression.
